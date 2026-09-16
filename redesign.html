@@ -566,6 +566,482 @@
   .empty-state p {
     font-size: 14px;
   }
+
+  /* Mobile Responsive */
+  @media (max-width: 640px) {
+    .container {
+      padding: 12px 12px 100px 12px;
+    }
+
+    .section-title {
+      font-size: 24px;
+      margin: 16px 0 4px;
+    }
+
+    .header {
+      padding: 12px 12px env(safe-area-inset-top, 12px) 12px;
+    }
+
+    .header-title {
+      font-size: 14px;
+    }
+
+    .icon-btn {
+      font-size: 18px;
+      padding: 2px;
+    }
+
+    .tab {
+      padding: 10px 0;
+      margin-right: 16px;
+      font-size: 13px;
+    }
+
+    .status-card {
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .status-title {
+      font-size: 15px;
+      margin-bottom: 3px;
+    }
+
+    .status-subtitle {
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+
+    .status-link {
+      font-size: 12px;
+    }
+
+    .plant-card {
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .plant-name {
+      font-size: 15px;
+    }
+
+    .plant-location {
+      font-size: 12px;
+    }
+
+    .plant-status {
+      font-size: 11px;
+    }
+
+    .plant-image-small {
+      width: 50px;
+      height: 50px;
+      font-size: 28px;
+    }
+
+    .experiments-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .experiment-card {
+      padding: 10px;
+    }
+
+    .experiment-name {
+      font-size: 11px;
+    }
+
+    .experiment-stage {
+      font-size: 10px;
+    }
+
+    .progress-bar {
+      height: 3px;
+      margin-bottom: 3px;
+    }
+
+    .progress-percent {
+      font-size: 10px;
+    }
+
+    .conditions-grid {
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+
+    .condition {
+      padding: 10px;
+      border-radius: 6px;
+    }
+
+    .condition-icon {
+      font-size: 20px;
+      margin-bottom: 2px;
+    }
+
+    .condition-value {
+      font-size: 13px;
+      margin-bottom: 1px;
+    }
+
+    .condition-label {
+      font-size: 10px;
+    }
+
+    .modal-content {
+      border-radius: 16px 16px 0 0;
+      padding: 16px;
+    }
+
+    .modal-header h2 {
+      font-size: 16px;
+    }
+
+    .form-group input {
+      padding: 10px;
+      font-size: 13px;
+    }
+
+    .btn {
+      padding: 11px;
+      font-size: 13px;
+    }
+
+    .section-header-title {
+      font-size: 13px;
+    }
+
+    .see-all {
+      font-size: 11px;
+    }
+
+    .analysis-result {
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .result-status {
+      padding: 5px 10px;
+      font-size: 11px;
+    }
+
+    .result-date {
+      font-size: 11px;
+    }
+
+    .result-disease {
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .result-disease p {
+      font-size: 12px;
+    }
+
+    .result-recommendation {
+      padding: 10px;
+    }
+
+    .result-recommendation p {
+      font-size: 12px;
+    }
+
+    .bottom-nav {
+      padding: 6px 0 max(6px, env(safe-area-inset-bottom, 0px)) 0;
+    }
+
+    .nav-item {
+      font-size: 20px;
+      padding: 6px 0;
+    }
+  }
+
+  /* Extra small devices */
+  @media (max-width: 480px) {
+    .container {
+      padding: 10px 10px 90px 10px;
+    }
+
+    .section-title {
+      font-size: 22px;
+      margin: 14px 0 3px;
+    }
+
+    .section-subtitle {
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .header {
+      padding: 10px 10px env(safe-area-inset-top, 10px) 10px;
+    }
+
+    .header-left {
+      gap: 6px;
+    }
+
+    .header-title {
+      font-size: 13px;
+    }
+
+    .header-icons {
+      gap: 10px;
+    }
+
+    .icon-btn {
+      font-size: 16px;
+      padding: 2px;
+    }
+
+    .tabs {
+      padding: 0 10px;
+      gap: 0;
+    }
+
+    .tab {
+      padding: 10px 0;
+      margin-right: 12px;
+      font-size: 12px;
+    }
+
+    .plant-card {
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+
+    .plant-header {
+      margin-bottom: 10px;
+    }
+
+    .plant-image-small {
+      width: 45px;
+      height: 45px;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .plant-info {
+      margin-left: 10px;
+      flex: 1;
+    }
+
+    .plant-name {
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+
+    .plant-location {
+      font-size: 11px;
+    }
+
+    .experiments-grid {
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .experiment-card {
+      padding: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      text-align: left;
+    }
+
+    .experiment-name {
+      font-size: 11px;
+      margin-bottom: 0;
+      flex: 1;
+    }
+
+    .experiment-stage {
+      font-size: 9px;
+      margin-bottom: 0;
+      color: var(--text-secondary);
+      margin-left: 8px;
+    }
+
+    .progress-bar {
+      display: none;
+    }
+
+    .progress-percent {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-left: auto;
+    }
+
+    .conditions-section {
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .conditions-title {
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .conditions-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .condition {
+      padding: 8px;
+    }
+
+    .condition-icon {
+      font-size: 18px;
+      margin-bottom: 2px;
+    }
+
+    .condition-value {
+      font-size: 12px;
+    }
+
+    .condition-label {
+      font-size: 9px;
+    }
+
+    .modal-content {
+      padding: 14px;
+      max-height: 90vh;
+    }
+
+    .modal-header {
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+    }
+
+    .modal-header h2 {
+      font-size: 15px;
+    }
+
+    .close-btn {
+      font-size: 20px;
+    }
+
+    .form-group {
+      margin-bottom: 10px;
+    }
+
+    .form-group input {
+      padding: 9px;
+      font-size: 12px;
+    }
+
+    .btn {
+      padding: 10px;
+      font-size: 12px;
+    }
+
+    .status-badge {
+      padding: 3px 6px;
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+
+    .status-card {
+      padding: 10px;
+      margin-bottom: 8px;
+      border-left-width: 3px;
+    }
+
+    .status-title {
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+
+    .status-subtitle {
+      font-size: 11px;
+      margin-bottom: 8px;
+    }
+
+    .analysis-result {
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+
+    .result-header {
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+    }
+
+    .result-status {
+      padding: 4px 8px;
+      font-size: 10px;
+    }
+
+    .result-date {
+      font-size: 10px;
+    }
+
+    .result-disease {
+      padding: 8px;
+      margin-bottom: 8px;
+      border-left-width: 2px;
+    }
+
+    .result-disease p {
+      margin: 3px 0;
+      font-size: 11px;
+    }
+
+    .result-recommendation {
+      padding: 8px;
+      border-left-width: 2px;
+    }
+
+    .result-recommendation p {
+      margin: 3px 0;
+      font-size: 11px;
+    }
+
+    .bottom-nav {
+      padding: 4px 0 max(4px, env(safe-area-inset-bottom, 0px)) 0;
+    }
+
+    .nav-item {
+      font-size: 18px;
+      padding: 4px 0;
+    }
+
+    .empty-state {
+      padding: 30px 15px;
+    }
+
+    .empty-state-icon {
+      font-size: 40px;
+      margin-bottom: 10px;
+    }
+
+    .empty-state p {
+      font-size: 13px;
+    }
+  }
+
+  /* Landscape mode adjustments */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .container {
+      padding: 12px 12px 70px 12px;
+    }
+
+    .header {
+      padding: 8px 12px env(safe-area-inset-top, 8px) 12px;
+    }
+
+    .section-title {
+      font-size: 18px;
+      margin: 8px 0 2px;
+    }
+
+    .bottom-nav {
+      padding: 4px 0 max(4px, env(safe-area-inset-bottom, 0px)) 0;
+    }
+  }
 </style>
 
 <div class="header">
