@@ -2,20 +2,25 @@ const twilio = require('twilio');
 const { getDb } = require('../db');
 const { v4: uuidv4 } = require('uuid');
 
-const client = twilio(
-  process.env.TWILIO_ACCOUNT_SID,
-  process.env.TWILIO_AUTH_TOKEN
-);
+let client = null;
+
+const getTwilioClient = () => {
+  if (!client && process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
+    client = twilio(
+      process.env.TWILIO_ACCOUNT_SID,
+      process.env.TWILIO_AUTH_TOKEN
+    );
+  }
+  return client;
+};
 
 const sendAlert = async (plantId, diseaseType, recommendation) => {
   try {
     const db = getDb();
 
-    // Get plant info
     db.get('SELECT * FROM plants WHERE id = ?', [plantId], async (err, plant) => {
       if (err || !plant) return;
 
-      // Save alert to database
       const alertId = uuidv4();
       const message = `⚠️ ${plant.name} at ${plant.location} has ${diseaseType}. ${recommendation}`;
 
@@ -27,17 +32,20 @@ const sendAlert = async (plantId, diseaseType, recommendation) => {
         }
       );
 
-      // Send SMS (optional - requires Twilio setup)
       try {
-        if (process.env.TWILIO_ACCOUNT_SID) {
-          await client.messages.create({
+        const twilioClient = getTwilioClient();
+        if (twilioClient && process.env.TWILIO_PHONE_NUMBER && process.env.OWNER_PHONE) {
+          await twilioClient.messages.create({
             body: message,
             from: process.env.TWILIO_PHONE_NUMBER,
-            to: process.env.OWNER_PHONE || '+1234567890'
+            to: process.env.OWNER_PHONE
           });
+          console.log('✅ SMS sent for:', plant.name);
+        } else if (!twilioClient) {
+          console.log('ℹ️ Twilio not configured (SMS disabled)');
         }
       } catch (smsError) {
-        console.warn('SMS not sent (Twilio not configured):', smsError.message);
+        console.warn('⚠️ SMS error:', smsError.message);
       }
     });
   } catch (error) {
@@ -57,3 +65,4 @@ const getAlerts = (callback) => {
 };
 
 module.exports = { sendAlert, getAlerts };
+
