@@ -1,433 +1,612 @@
 import React from 'react';
 import './App.css';
+import {
+  GRID,
+  analyzeCanvas,
+  identifyImage,
+  canvasFromImage,
+  canvasFromVideo,
+  renderSample,
+} from './vision';
+
+const STORAGE_KEY = 'frctkm-plots-v1';
+
+const PLACES = ['Грядка', 'Теплица', 'Открытый грунт', 'Поле', 'Балкон', 'Другое'];
+
+const SEVERITY = {
+  low: 'низкая',
+  medium: 'средняя',
+  high: 'высокая',
+  critical: 'критическая',
+};
+
+const TONE_COLOR = {
+  g: '#22c55e',
+  y: '#eab308',
+  b: '#92400e',
+  w: '#e5e7eb',
+  '.': '#44403c',
+};
+
+function loadPlots() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePlots(plots) {
+  const attempts = [
+    plots,
+    plots.map((plot) => ({
+      ...plot,
+      scans: (plot.scans || []).map(({ image, ...rest }) => rest),
+    })),
+    plots.map((plot) => ({
+      ...plot,
+      cover: undefined,
+      scans: (plot.scans || []).map(({ image, cells, ...rest }) => rest),
+    })),
+  ];
+  attempts.some((attempt) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(attempt));
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function analyzeFrame(canvas) {
+  const local = analyzeCanvas(canvas);
+  try {
+    const response = await fetch('/api/vision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: local.image }),
+    });
+    const remote = await response.json();
+    if (!response.ok) throw new Error(remote.error || 'ИИ не ответил');
+    const status = ['healthy', 'diseased', 'unknown'].includes(remote.status) ? remote.status : local.status;
+    return {
+      ...local,
+      plant: remote.plant || local.plant,
+      status,
+      disease: status === 'diseased' ? (remote.disease || local.disease) : null,
+      severity: status === 'diseased' ? (remote.severity || local.severity) : null,
+      confidence: typeof remote.confidence === 'number' ? remote.confidence : local.confidence,
+      recommendation: remote.recommendation || local.recommendation,
+      narrative: Array.isArray(remote.narrative) && remote.narrative.length ? remote.narrative : local.narrative,
+      boxes: status === 'diseased' ? local.boxes : [],
+      source: 'openrouter',
+    };
+  } catch {
+    return { ...local, source: 'local' };
+  }
+}
+
+async function startPcCamera(video) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: {
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+    },
+  });
+  video.srcObject = stream;
+  await video.play();
+  return stream;
+}
 
 function App() {
-  const [activeTab, setActiveTab] = React.useState('dashboard');
-  const [plants, setPlants] = React.useState([
-    { id: '1', name: 'Tomatoes', location: 'Bed A', species: 'Solanum lycopersicum', status: 'healthy' },
-    { id: '2', name: 'Cucumbers', location: 'Greenhouse', species: 'Cucumis sativus', status: 'healthy' },
-    { id: '3', name: 'Bell Pepper', location: 'Pot 3', species: 'Capsicum annuum', status: 'healthy' }
-  ]);
-  const [analyses, setAnalyses] = React.useState({});
-  const [showAddPlantModal, setShowAddPlantModal] = React.useState(false);
-  const [selectedPlantId, setSelectedPlantId] = React.useState(null);
+  const [plots, setPlots] = React.useState(loadPlots);
+  const [tab, setTab] = React.useState('plots');
+  const [openId, setOpenId] = React.useState(null);
+  const [freshId, setFreshId] = React.useState(null);
 
-  const handleAddPlant = (plantData) => {
-    const newPlant = {
+  React.useEffect(() => {
+    savePlots(plots);
+  }, [plots]);
+
+  React.useEffect(() => {
+    const pending = plots.some((plot) => (plot.scans || []).some((scan) => scan.image && !scan.plant && !scan.plantChecked));
+    if (!pending) return undefined;
+    let stop = false;
+    (async () => {
+      const updated = await Promise.all(plots.map(async (plot) => ({
+        ...plot,
+        scans: await Promise.all((plot.scans || []).map((scan) => new Promise((resolve) => {
+          if (scan.plant || scan.plantChecked || !scan.image) {
+            resolve(scan);
+            return;
+          }
+          const img = new Image();
+          img.onload = () => resolve({ ...scan, ...identifyImage(img), plantChecked: true });
+          img.onerror = () => resolve({ ...scan, plantChecked: true });
+          img.src = scan.image;
+        }))),
+      })));
+      if (!stop) setPlots(updated);
+    })();
+    return () => { stop = true; };
+  }, [plots]);
+
+  const openPlot = plots.find((plot) => plot.id === openId) || null;
+
+  const addPlot = ({ scan, ...data }) => {
+    const plot = {
       id: Date.now().toString(),
-      ...plantData,
-      status: 'healthy'
+      ...data,
+      cover: scan.image,
+      createdAt: new Date().toISOString(),
+      scans: [scan],
     };
-    setPlants([...plants, newPlant]);
-    setShowAddPlantModal(false);
+    setPlots((prev) => [plot, ...prev]);
+    setFreshId(plot.id);
+    setOpenId(null);
+    setTab('plots');
   };
 
-  const handleAnalyzeImage = (imageUrl) => {
-    const isHealthy = Math.random() < 0.7;
-    const diseases = [
-      { name: 'Powdery Mildew', severity: 'medium', recommendation: 'Apply sulfur-based fungicide' },
-      { name: 'Leaf Spot', severity: 'high', recommendation: 'Remove infected leaves and apply copper fungicide' },
-      { name: 'Root Rot', severity: 'critical', recommendation: 'Improve drainage and reduce watering' }
-    ];
+  const deletePlot = (id) => {
+    setPlots((prev) => prev.filter((plot) => plot.id !== id));
+    setOpenId(null);
+  };
 
-    const disease = diseases[Math.floor(Math.random() * diseases.length)];
-    const analysis = {
-      id: Date.now(),
-      status: isHealthy ? 'healthy' : 'diseased',
-      disease: isHealthy ? null : disease.name,
-      severity: isHealthy ? null : disease.severity,
-      confidence: 0.85 + Math.random() * 0.14,
-      recommendation: isHealthy ? 'Plant looks great! Continue regular care.' : disease.recommendation,
-      timestamp: new Date().toISOString(),
-      imageUrl
-    };
-
-    setAnalyses(prev => ({
-      ...prev,
-      [selectedPlantId]: [analysis, ...(prev[selectedPlantId] || [])]
-    }));
-
-    setPlants(prev => prev.map(p =>
-      p.id === selectedPlantId
-        ? { ...p, status: isHealthy ? 'healthy' : 'warning' }
-        : p
-    ));
+  const saveScan = (plotId, scan) => {
+    setPlots((prev) => prev.map((plot) => (
+      plot.id === plotId
+        ? { ...plot, cover: scan.image || plot.cover, scans: [scan, ...(plot.scans || [])].slice(0, 8) }
+        : plot
+    )));
   };
 
   return (
     <div className="app">
-      {/* Header */}
-      <div className="header">
-        <div className="header-left">
-          <span style={{ fontSize: 18 }}>≡</span>
-          <span className="header-title">Garden dashboard</span>
-        </div>
-        <div className="header-icons">
-          <button className="icon-btn">↗️</button>
-          <button className="icon-btn">👤</button>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="tabs">
-        {['dashboard', 'plants', 'analysis', 'profile'].map(tab => (
-          <button
-            key={tab}
-            className={`tab ${activeTab === tab ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab)}
-          >
-            {tab.charAt(0).toUpperCase() + tab.slice(1)}
-          </button>
-        ))}
-      </div>
-
-      {/* Content */}
-      <div className="container">
-        {activeTab === 'dashboard' && (
-          <Dashboard plants={plants} onAddPlant={() => setShowAddPlantModal(true)} onSelectPlant={setSelectedPlantId} />
-        )}
-        {activeTab === 'plants' && (
-          <Plants plants={plants} onAddPlant={() => setShowAddPlantModal(true)} onSelectPlant={setSelectedPlantId} />
-        )}
-        {activeTab === 'analysis' && (
-          <Analysis analyses={analyses} plants={plants} />
-        )}
-        {activeTab === 'profile' && <Profile />}
-      </div>
-
-      {/* Bottom Navigation */}
-      <div className="bottom-nav">
-        <button className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => setActiveTab('dashboard')}>🏠</button>
-        <button className={`nav-item ${activeTab === 'plants' ? 'active' : ''}`} onClick={() => setActiveTab('plants')}>🌿</button>
-        <button className={`nav-item ${activeTab === 'analysis' ? 'active' : ''}`} onClick={() => setActiveTab('analysis')}>📊</button>
-        <button className={`nav-item ${activeTab === 'profile' ? 'active' : ''}`} onClick={() => setActiveTab('profile')}>👤</button>
-      </div>
-
-      {/* Add Plant Modal */}
-      {showAddPlantModal && (
-        <div className="modal-overlay active">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h2>Add New Plant</h2>
-              <button className="close-btn" onClick={() => setShowAddPlantModal(false)}>✕</button>
-            </div>
-            <AddPlantForm onAdd={handleAddPlant} onClose={() => setShowAddPlantModal(false)} />
+      <header className="header">
+        <div className="brand">
+          <span className="brand-mark">МУ</span>
+          <div>
+            <p className="eyebrow">Чеченская Республика</p>
+            <strong>Мониторинг участков</strong>
           </div>
         </div>
-      )}
+        <nav className="top-nav">
+          <button className={tab === 'plots' && !openPlot ? 'active' : ''} onClick={() => { setTab('plots'); setOpenId(null); }}>Участки</button>
+          <button className={tab === 'reports' && !openPlot ? 'active' : ''} onClick={() => { setTab('reports'); setOpenId(null); }}>Учёт</button>
+        </nav>
+      </header>
 
-      {/* Plant Detail Modal */}
-      {selectedPlantId && (
-        <PlantDetailModal
-          plantId={selectedPlantId}
-          plant={plants.find(p => p.id === selectedPlantId)}
-          analyses={analyses[selectedPlantId] || []}
-          onAnalyze={handleAnalyzeImage}
-          onClose={() => setSelectedPlantId(null)}
-        />
-      )}
+      <div className="container">
+        {openPlot ? (
+          <PlotScanner
+            plot={openPlot}
+            onBack={() => setOpenId(null)}
+            onDelete={() => deletePlot(openPlot.id)}
+            onSaveScan={(scan) => saveScan(openPlot.id, scan)}
+          />
+        ) : tab === 'plots' ? (
+          <PlotList
+            plots={plots}
+            freshId={freshId}
+            onAdd={addPlot}
+            onOpen={setOpenId}
+          />
+        ) : (
+          <Reports plots={plots} onOpen={setOpenId} />
+        )}
+      </div>
     </div>
   );
 }
 
-function Dashboard({ plants, onAddPlant, onSelectPlant }) {
-  return (
-    <>
-      <h1 className="section-title">Plant Center</h1>
-      <p className="section-subtitle">Overview</p>
-
-      <div className="status-card">
-        <div className="status-badge">🟢 Live</div>
-        <div className="status-title">Plant Health Monitoring</div>
-        <div className="status-subtitle">Active monitoring: {plants.length} plants</div>
-        <a className="status-link">View Status →</a>
-      </div>
-
-      <div className="section-header">
-        <span className="section-header-title">Active Plants</span>
-        <button className="see-all" onClick={onAddPlant}>+ Add</button>
-      </div>
-
-      {plants.map(plant => (
-        <div key={plant.id} className="plant-card" onClick={() => onSelectPlant(plant.id)}>
-          <div className="plant-header">
-            <div className="plant-image-small">🌿</div>
-            <div className="plant-info">
-              <div className="plant-name">{plant.name}</div>
-              <div className="plant-location">📍 {plant.location}</div>
-            </div>
-          </div>
-          <div className="plant-status">● {plant.status === 'healthy' ? 'Healthy' : 'Needs Attention'}</div>
-        </div>
-      ))}
-
-      <div style={{ marginTop: 24 }}>
-        <div className="section-header">
-          <span className="section-header-title">Monitoring Experiments</span>
-          <a className="see-all">See all</a>
-        </div>
-        <div className="experiments-grid">
-          <div className="experiment-card">
-            <div className="experiment-name">Growth Rate</div>
-            <div className="experiment-stage">Phase 1</div>
-            <div className="progress-bar"><div className="progress-fill" style={{ width: '65%' }}></div></div>
-            <div className="progress-percent">65%</div>
-          </div>
-          <div className="experiment-card">
-            <div className="experiment-name">Nutrient Uptake</div>
-            <div className="experiment-stage">Phase 2</div>
-            <div className="progress-bar"><div className="progress-fill" style={{ width: '42%' }}></div></div>
-            <div className="progress-percent">42%</div>
-          </div>
-          <div className="experiment-card">
-            <div className="experiment-name">Disease Resistance</div>
-            <div className="experiment-stage">Phase 3</div>
-            <div className="progress-bar"><div className="progress-fill" style={{ width: '78%' }}></div></div>
-            <div className="progress-percent">78%</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="conditions-section">
-        <div className="conditions-title">Garden Environment</div>
-        <div className="conditions-grid">
-          <div className="condition">
-            <div className="condition-icon">🌡️</div>
-            <div className="condition-value">24.2°C</div>
-            <div className="condition-label">Temperature</div>
-            <div className="condition-status"></div>
-          </div>
-          <div className="condition">
-            <div className="condition-icon">💧</div>
-            <div className="condition-value">65%</div>
-            <div className="condition-label">Humidity</div>
-            <div className="condition-status"></div>
-          </div>
-          <div className="condition">
-            <div className="condition-icon">💨</div>
-            <div className="condition-value">430 ppm</div>
-            <div className="condition-label">CO₂</div>
-            <div className="condition-status"></div>
-          </div>
-        </div>
-      </div>
-    </>
-  );
+function infectionsOf(plots) {
+  return plots.flatMap((plot) => (plot.scans || [])
+    .filter((scan) => scan.status === 'diseased')
+    .map((scan) => ({ ...scan, plot })))
+    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 }
 
-function Plants({ plants, onAddPlant, onSelectPlant }) {
-  return (
-    <>
-      <h1 className="section-title">All Plants</h1>
-      <p className="section-subtitle">Manage your garden</p>
+function PlotList({ plots, freshId, onAdd, onOpen }) {
+  const alerts = infectionsOf(plots);
 
-      {plants.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">🌿</div>
-          <p>No plants yet. Add your first plant!</p>
-          <button className="btn" onClick={onAddPlant} style={{ marginTop: 20, maxWidth: 200, marginLeft: 'auto', marginRight: 'auto' }}>
-            + Add Plant
-          </button>
+  return (
+    <div className="home-layout">
+      <CameraAdd count={plots.length} onAdd={onAdd} />
+      <section className="home-board">
+        <div className="board-head">
+          <div>
+            <p className="eyebrow">Главная</p>
+            <h1>Участки</h1>
+          </div>
+          <div className="metrics">
+            <div><b>{plots.length}</b><span>участков</span></div>
+            <div><b>{alerts.length}</b><span>в платформе</span></div>
+          </div>
         </div>
-      ) : (
-        plants.map(plant => (
-          <div key={plant.id} className="plant-card" onClick={() => onSelectPlant(plant.id)}>
-            <div className="plant-header">
-              <div className="plant-image-small">🌿</div>
-              <div className="plant-info">
-                <div className="plant-name">{plant.name}</div>
-                <div className="plant-location">📍 {plant.location}</div>
-                {plant.species && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{plant.species}</div>}
+        <div className="platform">
+          <p className="eyebrow">Платформа</p>
+          <h2>Заражения</h2>
+          {alerts.length === 0 ? (
+            <p className="form-hint">Пока пусто. Если ИИ найдёт очаг, запись сама появится здесь.</p>
+          ) : alerts.map((alert) => (
+            <button key={alert.id} className="alert-row" onClick={() => onOpen(alert.plot.id)}>
+              {alert.image ? <img src={alert.image} alt="" /> : <span className="alert-photo" />}
+              <div>
+                <strong>{alert.plot.name}</strong>
+                <p>{alert.plant || 'Растение'} · {alert.disease}</p>
+                <span>Отправлено в платформу · {new Date(alert.timestamp).toLocaleString('ru-RU')}</span>
               </div>
-            </div>
-            <div className="plant-status">● {plant.status === 'healthy' ? 'Healthy' : 'Needs Attention'}</div>
-          </div>
-        ))
-      )}
-    </>
-  );
-}
-
-function Analysis({ analyses, plants }) {
-  const allAnalyses = [];
-  for (let plantId in analyses) {
-    allAnalyses.push(...analyses[plantId].map(a => ({ ...a, plantId })));
-  }
-  allAnalyses.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-
-  return (
-    <>
-      <h1 className="section-title">Analysis History</h1>
-      <p className="section-subtitle">Plant health reports</p>
-
-      {allAnalyses.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">📊</div>
-          <p>No analyses yet</p>
+            </button>
+          ))}
         </div>
-      ) : (
-        allAnalyses.map(a => (
-          <div key={a.id} className="analysis-result">
-            <div className="result-header">
-              <span className={`result-status ${a.status}`}>
-                {a.status === 'healthy' ? '✓ HEALTHY' : '⚠️ DISEASED'}
-              </span>
-              <span className="result-date">{new Date(a.timestamp).toLocaleDateString()}</span>
-            </div>
-            {a.disease ? (
-              <div className="result-disease">
-                <p><strong>🦠 Disease:</strong> {a.disease}</p>
-                <p><strong>Severity:</strong> {a.severity}</p>
-                <p><strong>Confidence:</strong> {(a.confidence * 100).toFixed(0)}%</p>
-              </div>
-            ) : (
-              <div style={{ color: 'var(--success)', marginBottom: 12 }}>✓ Plant is healthy</div>
-            )}
-            <div className="result-recommendation">
-              <p><strong>💡 Recommendation:</strong></p>
-              <p>{a.recommendation}</p>
-            </div>
+        {plots.length === 0 ? (
+          <div className="empty-state">
+            <p>Пока пусто. Наведите веб-камеру на грядку и нажмите «Снять и добавить».</p>
           </div>
-        ))
-      )}
-    </>
+        ) : (
+          <div className="plot-grid">
+            {plots.map((plot) => {
+              const last = plot.scans?.[0];
+              return (
+                <button
+                  key={plot.id}
+                  className={`plot-tile ${freshId === plot.id ? 'fresh' : ''}`}
+                  onClick={() => onOpen(plot.id)}
+                >
+                  <div className="plot-photo">
+                    {plot.cover ? <img src={plot.cover} alt="" /> : null}
+                    {last?.boxes?.map((box, index) => (
+                      <i
+                        key={`${box.x}-${box.y}-${index}`}
+                        className="lesion-box"
+                        style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%` }}
+                      />
+                    ))}
+                  </div>
+                  <div className="plot-tile-body">
+                    <div className="plot-tile-top">
+                      <strong>{plot.name}</strong>
+                      <span className={`badge ${last?.status || 'none'}`}>
+                        {last?.status === 'healthy' && 'Здорово'}
+                        {last?.status === 'diseased' && 'Болезнь'}
+                        {last?.status === 'unknown' && 'Нет листа'}
+                        {!last && 'Нет снимка'}
+                      </span>
+                    </div>
+                    <p>{last?.plant || 'ИИ определит по кадру'} · {plot.place}</p>
+                    {last?.status === 'diseased' && <p className="plot-disease">В платформе: {last.disease}</p>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
-function Profile() {
-  return (
-    <>
-      <h1 className="section-title">Profile</h1>
-      <p className="section-subtitle">Your garden information</p>
-      <div className="empty-state">
-        <div className="empty-state-icon">👤</div>
-        <p>Profile settings coming soon</p>
-      </div>
-    </>
-  );
-}
+function CameraAdd({ count, onAdd }) {
+  const videoRef = React.useRef(null);
+  const streamRef = React.useRef(null);
+  const [live, setLive] = React.useState(false);
+  const [camError, setCamError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [form, setForm] = React.useState({
+    name: '',
+    place: 'Грядка',
+  });
 
-function AddPlantForm({ onAdd, onClose }) {
-  const [formData, setFormData] = React.useState({ name: '', location: '', species: '' });
+  React.useEffect(() => {
+    let stopped = false;
+    (async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCamError('Браузер не открыл веб-камеру. Откройте страницу в Chrome или Edge.');
+        return;
+      }
+      try {
+        const stream = await startPcCamera(videoRef.current);
+        if (stopped) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        setLive(true);
+      } catch {
+        setCamError('Камера не включилась. Нажмите на замок слева в адресной строке и разрешите камеру для этого сайта, затем обновите страницу.');
+      }
+    })();
+    return () => {
+      stopped = true;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (formData.name && formData.location) {
-      onAdd(formData);
-      setFormData({ name: '', location: '', species: '' });
-    }
+  const shoot = async () => {
+    const video = videoRef.current;
+    if (!video?.videoWidth) return;
+    setBusy(true);
+    const analysis = await analyzeFrame(canvasFromVideo(video));
+    const scan = { id: Date.now().toString(), timestamp: new Date().toISOString(), ...analysis };
+    onAdd({
+      name: form.name.trim() || `Участок ${count + 1}`,
+      culture: 'all',
+      place: form.place,
+      area: '',
+      scan,
+    });
+    setForm((prev) => ({ ...prev, name: '' }));
+    setBusy(false);
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <div className="form-group">
-        <input
-          type="text"
-          placeholder="Plant name (e.g., Tomato)"
-          value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-          required
-        />
+    <aside className="camera-panel">
+      <p className="eyebrow">Камера</p>
+      <h2>Новый участок</h2>
+      <p className="form-hint">ИИ сам определит растение. Заражение уйдёт в учёт и на платформу.</p>
+      <div className={`viewfinder ${live ? 'is-live' : ''}`}>
+        <video ref={videoRef} autoPlay muted playsInline />
+        {live && <span className="live-tag">В эфире</span>}
+        {!live && <div className="viewfinder-fallback">{camError || 'Включаем камеру…'}</div>}
+        {busy && <div className="scan-line" />}
       </div>
-      <div className="form-group">
+      <label className="field">
+        <span>Название</span>
         <input
-          type="text"
-          placeholder="Location (e.g., Bed A)"
-          value={formData.location}
-          onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-          required
+          placeholder="Можно оставить пустым"
+          value={form.name}
+          onChange={(event) => setForm({ ...form, name: event.target.value })}
         />
-      </div>
-      <div className="form-group">
-        <input
-          type="text"
-          placeholder="Species (optional)"
-          value={formData.species}
-          onChange={(e) => setFormData({ ...formData, species: e.target.value })}
-        />
-      </div>
-      <button type="submit" className="btn">Add Plant</button>
-    </form>
+      </label>
+      <label className="field">
+        <span>Место</span>
+        <select value={form.place} onChange={(event) => setForm({ ...form, place: event.target.value })}>
+          {PLACES.map((place) => <option key={place}>{place}</option>)}
+        </select>
+      </label>
+      <button className="btn" type="button" onClick={shoot} disabled={!live || busy}>
+        {busy ? 'Добавляю…' : 'Снять и добавить'}
+      </button>
+    </aside>
   );
 }
 
-function PlantDetailModal({ plantId, plant, analyses, onAnalyze, onClose }) {
-  const [imageUrl, setImageUrl] = React.useState('');
-  const [analyzing, setAnalyzing] = React.useState(false);
+function PlotScanner({ plot, onBack, onDelete, onSaveScan }) {
+  const videoRef = React.useRef(null);
+  const streamRef = React.useRef(null);
+  const fileRef = React.useRef(null);
+  const [live, setLive] = React.useState(false);
+  const [camError, setCamError] = React.useState('');
+  const [phase, setPhase] = React.useState('idle');
+  const [step, setStep] = React.useState(0);
+  const [result, setResult] = React.useState(null);
 
-  const handleAnalyze = async () => {
-    if (!imageUrl) {
-      alert('Please enter image URL');
+  React.useEffect(() => {
+    let stopped = false;
+    (async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCamError('Этот браузер не даёт живую камеру. Снимите фото кнопкой «Камера» — на телефоне откроется камера.');
+        return;
+      }
+      try {
+        const stream = await startPcCamera(videoRef.current);
+        if (stopped) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        setLive(true);
+      } catch {
+        setCamError('Камера компьютера не включилась. Разрешите её в адресной строке и обновите страницу.');
+      }
+    })();
+    return () => {
+      stopped = true;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
+  const reveal = async (canvas) => {
+    setPhase('scanning');
+    setResult(null);
+    setStep(0);
+    const analysis = await analyzeFrame(canvas);
+    const scan = { id: Date.now().toString(), timestamp: new Date().toISOString(), ...analysis };
+    for (let index = 1; index <= 4; index += 1) {
+      await wait(420);
+      setStep(index);
+    }
+    setResult(scan);
+    setPhase('result');
+    onSaveScan(scan);
+  };
+
+  const captureLive = async () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) {
+      setCamError('Камера ещё не дала кадр. Подождите секунду или снимите фото.');
       return;
     }
-    setAnalyzing(true);
-    setTimeout(() => {
-      onAnalyze(imageUrl);
-      setImageUrl('');
-      setAnalyzing(false);
-    }, 2000);
+    await reveal(canvasFromVideo(video));
+  };
+
+  const onFile = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      reveal(canvasFromImage(img));
+    };
+    img.src = url;
   };
 
   return (
-    <div className="modal-overlay active">
-      <div className="modal-content">
-        <div className="modal-header">
-          <h2>{plant.name}</h2>
-          <button className="close-btn" onClick={onClose}>✕</button>
-        </div>
+    <div className="scanner">
+      <button className="back-link" onClick={onBack}>Назад к участкам</button>
+      <div className="scanner-head">
+        <p className="eyebrow">{plot.scans?.[0]?.plant || 'ИИ определит по кадру'} · {plot.place}</p>
+        <h1>{plot.name}</h1>
+      </div>
 
-        <div style={{ textAlign: 'center', marginBottom: 20 }}>
-          <div style={{ fontSize: 80, marginBottom: 12 }}>🌿</div>
-          <p style={{ color: 'var(--success)', fontWeight: 600 }}>● {plant.status === 'healthy' ? 'Healthy' : 'Needs Attention'}</p>
-        </div>
-
-        <div className="form-group">
-          <input
-            type="text"
-            placeholder="Paste image URL for analysis"
-            value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-            disabled={analyzing}
-          />
-        </div>
-
-        <button className="btn" onClick={handleAnalyze} disabled={analyzing}>
-          {analyzing ? 'Analyzing...' : 'Analyze Plant'}
-        </button>
-
-        <div style={{ marginTop: 20 }}>
-          {analyses.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
-              No analyses yet. Upload a photo to get started!
-            </p>
-          ) : (
-            analyses.map(analysis => (
-              <div key={analysis.id} className="analysis-result">
-                <div className="result-header">
-                  <span className={`result-status ${analysis.status}`}>
-                    {analysis.status === 'healthy' ? '✓ HEALTHY' : '⚠️ DISEASED'}
-                  </span>
-                  <span className="result-date">{new Date(analysis.timestamp).toLocaleDateString()}</span>
-                </div>
-                {analysis.disease ? (
-                  <div className="result-disease">
-                    <p><strong>🦠 Disease:</strong> {analysis.disease}</p>
-                    <p><strong>Severity:</strong> {analysis.severity}</p>
-                    <p><strong>Confidence:</strong> {(analysis.confidence * 100).toFixed(0)}%</p>
-                  </div>
-                ) : (
-                  <div style={{ color: 'var(--success)', marginBottom: 12 }}>✓ Plant is healthy</div>
-                )}
-                <div className="result-recommendation">
-                  <p><strong>💡 Recommendation:</strong></p>
-                  <p>{analysis.recommendation}</p>
-                </div>
+      <div className="viewfinder">
+        {phase !== 'result' && (
+          <video ref={videoRef} autoPlay muted playsInline />
+        )}
+        {phase === 'result' && result?.image && (
+          <>
+            <img src={result.image} alt="Кадр осмотра" />
+            {result.boxes.map((box, index) => (
+              <div
+                key={`${box.x}-${box.y}-${index}`}
+                className="lesion-box"
+                style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%` }}
+              >
+                <span>очаг {index + 1}</span>
               </div>
-            ))
-          )}
+            ))}
+          </>
+        )}
+        {!live && phase !== 'result' && (
+          <div className="viewfinder-fallback">
+            {camError || 'Включаем камеру…'}
+          </div>
+        )}
+        {phase === 'scanning' && <div className="scan-line" />}
+      </div>
+
+      {phase === 'scanning' && (
+        <ol className="pipeline">
+          {['Кадр получен', 'Отделяем лист от фона', 'Красим желтизну, бурые зоны и налёт', 'Собираем очаги в рамки', 'Ставим диагноз'].map((label, index) => (
+            <li key={label} className={index <= step ? 'done' : ''}>{label}</li>
+          ))}
+        </ol>
+      )}
+
+      {phase !== 'scanning' && (
+        <div className="camera-buttons">
+          <button className="btn" onClick={captureLive} disabled={!live}>
+            {phase === 'result' ? 'Снять ещё раз с камеры' : 'Распознать с камеры'}
+          </button>
+          <button className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
+            Снять или загрузить фото
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={onFile} />
+          <div className="demo-row">
+            <button className="btn btn-ghost" onClick={() => reveal(renderSample('sick'))}>Пример больного листа</button>
+            <button className="btn btn-ghost" onClick={() => reveal(renderSample('healthy'))}>Пример здорового</button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'result' && result && <Diagnosis result={result} culture={result.plant || 'Культура не определена'} />}
+
+      <button className="text-danger" onClick={onDelete}>Удалить участок</button>
+    </div>
+  );
+}
+
+function Diagnosis({ result, culture }) {
+  const title = result.status === 'healthy'
+    ? 'Здоровое растение'
+    : result.status === 'unknown'
+      ? 'Лист не попал в кадр'
+      : result.disease;
+
+  return (
+      <div className="diag-card">
+      <p className="eyebrow">{result.plant || culture}</p>
+      {result.status === 'diseased' && <p className="sent-note">Заражение отправлено в платформу</p>}
+      <p className="form-hint">{result.source === 'openrouter' ? 'Ответ модели OpenRouter' : 'Модель не ответила, показан локальный разбор кадра'}</p>
+      <div className="diag-head">
+        <h2>{title}</h2>
+        <span className={`badge ${result.status === 'diseased' ? 'diseased' : result.status === 'healthy' ? 'healthy' : 'unknown'}`}>
+          {result.status === 'diseased' ? 'Болезнь' : result.status === 'healthy' ? 'Норма' : 'Повторить'}
+        </span>
+      </div>
+      <div className="stat-row">
+        <div><span>Уверенность</span><b>{Math.round(result.confidence * 100)}%</b></div>
+        <div><span>Тяжесть</span><b>{result.severity ? SEVERITY[result.severity] : '—'}</b></div>
+        <div><span>Очаги</span><b>{result.summary?.lesions ?? 0}</b></div>
+      </div>
+
+      <div className="map-block">
+        <div className="map-caption">Что увидела камера</div>
+        <div className="colormap" style={{ gridTemplateColumns: `repeat(${GRID.cols}, 1fr)` }}>
+          {result.cells.map((tone, index) => (
+            <i key={index} style={{ background: TONE_COLOR[tone] || TONE_COLOR['.'] }} />
+          ))}
+        </div>
+        <div className="legend">
+          <span><i style={{ background: TONE_COLOR.g }} /> лист</span>
+          <span><i style={{ background: TONE_COLOR.y }} /> желтизна</span>
+          <span><i style={{ background: TONE_COLOR.b }} /> некроз</span>
+          <span><i style={{ background: TONE_COLOR.w }} /> налёт</span>
         </div>
       </div>
+
+      <ol className="narrative">
+        {result.narrative.map((line) => <li key={line}>{line}</li>)}
+      </ol>
+      <div className="result-recommendation">
+        <p><strong>Что делать</strong></p>
+        <p>{result.recommendation}</p>
+      </div>
     </div>
+  );
+}
+
+function Reports({ plots, onOpen }) {
+  const rows = plots.flatMap((plot) => (plot.scans || []).map((scan) => ({ ...scan, plot })));
+  rows.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+  return (
+    <section className="home-board reports">
+      <div className="board-head">
+        <div>
+          <p className="eyebrow">История</p>
+          <h1>Учёт</h1>
+        </div>
+        <div className="metrics">
+          <div><b>{rows.length}</b><span>снимков</span></div>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty-state">
+          <p>Осмотров ещё нет. Добавьте участок камерой на главной.</p>
+        </div>
+      ) : (
+        <div className="report-table">
+          <div className="report-row report-head">
+            <span>Участок</span>
+            <span>Растение</span>
+            <span>Результат</span>
+            <span>Платформа</span>
+          </div>
+          {rows.map((scan) => (
+            <button key={scan.id} className="report-row" onClick={() => onOpen(scan.plot.id)}>
+              <strong>{scan.plot.name}</strong>
+              <span>{scan.plant || '—'}</span>
+              <span className={`badge ${scan.status}`}>
+                {scan.status === 'healthy' && 'Здорово'}
+                {scan.status === 'diseased' && (scan.disease || 'Болезнь')}
+                {scan.status === 'unknown' && 'Нет листа'}
+              </span>
+              <span>{scan.status === 'diseased' ? 'Отправлено' : '—'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

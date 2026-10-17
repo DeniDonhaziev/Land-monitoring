@@ -12,7 +12,21 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Middleware
-app.use(express.json());
+app.use(express.json({ limit: '12mb' }));
+
+app.post('/api/vision', async (req, res) => {
+  try {
+    const { analyzePlantPhoto } = await import('./openrouter.mjs');
+    const result = await analyzePlantPhoto(
+      req.body?.image,
+      process.env.OPENROUTER_API_KEY,
+      process.env.OPENROUTER_MODEL,
+    );
+    res.json(result);
+  } catch (error) {
+    res.status(502).json({ error: error.message || 'ИИ не ответил' });
+  }
+});
 app.use(express.static(path.join(__dirname, '../dist')));
 
 // Initialize database
