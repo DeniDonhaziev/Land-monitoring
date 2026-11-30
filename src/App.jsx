@@ -1,191 +1,40 @@
 import React from 'react';
 import './App.css';
-import './monitor.css';
 import { GRID, analyzeCanvas, identifyImage, canvasFromImage, canvasFromVideo, renderSample } from './vision';
 
-const STORAGE_KEY = 'frctkm-plots-v1';
-const PLACES = ['Грядка', 'Теплица', 'Открытый грунт', 'Поле', 'Балкон', 'Другое'];
-const INTERVAL_OPTIONS = [5, 15, 30, 60];
-const SEVERITY = { low: 'низкая', medium: 'средняя', high: 'высокая', critical: 'критическая' };
-const TONE_COLOR = { g: '#41b66b', y: '#efbd4b', b: '#96603c', w: '#dfe6db', '.': '#354139' };
+const STORAGE_KEY='frctkm-plots-v1';
+const PLACES=['Грядка','Теплица','Открытый грунт','Поле','Балкон','Другое'];
+const SEVERITY={low:'низкая',medium:'средняя',high:'высокая',critical:'критическая'};
+const TONES={g:'#63b66e',y:'#e7b84e',b:'#9a6845',w:'#e8eee5','.':'#405048'};
 
-function loadPlots() {
-  try { const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); return Array.isArray(raw) ? raw : []; } catch { return []; }
-}
-function savePlots(plots) {
-  const attempts = [plots, plots.map((plot) => ({ ...plot, scans: (plot.scans || []).map(({ image, ...rest }) => rest) })), plots.map((plot) => ({ ...plot, cover: undefined, scans: (plot.scans || []).map(({ image, cells, ...rest }) => rest) }))];
-  attempts.some((attempt) => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(attempt)); return true; } catch { return false; } });
-}
-function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
-async function analyzeFrame(canvas) {
-  const local = analyzeCanvas(canvas);
-  try {
-    const response = await fetch('/api/vision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: local.image }) });
-    const remote = await response.json();
-    if (!response.ok) throw new Error(remote.error || 'ИИ не ответил');
-    const status = ['healthy', 'diseased', 'unknown'].includes(remote.status) ? remote.status : local.status;
-    return { ...local, plant: remote.plant || local.plant, status, disease: status === 'diseased' ? (remote.disease || local.disease) : null, severity: status === 'diseased' ? (remote.severity || local.severity) : null, confidence: typeof remote.confidence === 'number' ? remote.confidence : local.confidence, recommendation: remote.recommendation || local.recommendation, narrative: Array.isArray(remote.narrative) && remote.narrative.length ? remote.narrative : local.narrative, boxes: status === 'diseased' ? local.boxes : [], source: 'openrouter' };
-  } catch { return { ...local, source: 'local' }; }
-}
-async function startPcCamera(video) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
-  video.srcObject = stream; await video.play(); return stream;
-}
-function Icon({ name, size = 18 }) {
-  const paths = {
-    grid: <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,
-    report: <><path d="M6 3h9l3 3v15H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/></>,
-    camera: <><path d="M14.5 6 13 4h-2l-1.5 2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></>,
-    plus: <><path d="M12 5v14M5 12h14"/></>,
-    leaf: <><path d="M20 4C10 4 5 8 5 15c0 3 2 5 5 5 7 0 10-7 10-16Z"/><path d="M5 20c3-5 7-8 12-11"/></>,
-    scan: <><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3M4 12h16"/></>,
-    pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
-    trash: <><path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6"/></>,
-    arrow: <><path d="M19 12H5M11 6l-6 6 6 6"/></>,
-  };
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+function loadPlots(){try{const x=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(x)?x:[]}catch{return[]}}
+function savePlots(plots){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(plots))}catch{const x=plots.map(p=>({...p,cover:undefined,scans:(p.scans||[]).map(({image,cells,...s})=>s)}));try{localStorage.setItem(STORAGE_KEY,JSON.stringify(x))}catch{}}}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function analyzeFrame(canvas){const local=analyzeCanvas(canvas);try{const r=await fetch('/api/vision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:local.image})});const remote=await r.json();if(!r.ok)throw Error(remote.error||'ИИ не ответил');const status=['healthy','diseased','unknown'].includes(remote.status)?remote.status:local.status;return{...local,plant:remote.plant||local.plant,status,disease:status==='diseased'?(remote.disease||local.disease):null,severity:status==='diseased'?(remote.severity||local.severity):null,confidence:typeof remote.confidence==='number'?remote.confidence:local.confidence,recommendation:remote.recommendation||local.recommendation,narrative:Array.isArray(remote.narrative)&&remote.narrative.length?remote.narrative:local.narrative,boxes:status==='diseased'?local.boxes:[],source:'openrouter'}}catch{return{...local,source:'local'}}}
+async function startCamera(video){const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});video.srcObject=stream;await video.play();return stream}
+
+function Icon({name,size=20}){const p={home:<><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></>,leaf:<><path d="M20 4C10 4 5 8 5 15c0 3 2 5 5 5 7 0 10-7 10-16Z"/><path d="M5 20c3-5 7-8 12-11"/></>,search:<><circle cx="11" cy="11" r="6"/><path d="m16 16 5 5"/></>,camera:<><path d="M14 6l-2-2h-4L6 6H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-6Z"/><circle cx="10" cy="12" r="3"/></>,calendar:<><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></>,bell:<><path d="M18 16H6l1-2v-4a5 5 0 0 1 10 0v4l1 2ZM10 20h4"/></>,plus:<><path d="M12 5v14M5 12h14"/></>,pin:<><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2"/></>,arrow:<><path d="m15 18-6-6 6-6"/></>,scan:<><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3M4 12h16"/></>,trash:<><path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14"/></>,droplet:<><path d="M12 3S6 10 6 15a6 6 0 0 0 12 0c0-5-6-12-6-12Z"/></>,sun:<><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></>,check:<><path d="m5 12 4 4L19 6"/></>};return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{p[name]}</svg>}
+
+function App(){const [plots,setPlots]=React.useState(loadPlots);const [tab,setTab]=React.useState('home');const [openId,setOpenId]=React.useState(null);const [search,setSearch]=React.useState('');React.useEffect(()=>savePlots(plots),[plots]);const openPlot=plots.find(p=>p.id===openId)||null;
+React.useEffect(()=>{let stop=false;const pending=plots.some(p=>(p.scans||[]).some(s=>s.image&&!s.plant&&!s.plantChecked));if(!pending)return; (async()=>{const updated=await Promise.all(plots.map(async p=>({...p,scans:await Promise.all((p.scans||[]).map(s=>new Promise(resolve=>{if(s.plant||s.plantChecked||!s.image)return resolve(s);const img=new Image();img.onload=()=>resolve({...s,...identifyImage(img),plantChecked:true});img.onerror=()=>resolve({...s,plantChecked:true});img.src=s.image})))})));if(!stop)setPlots(updated)})();return()=>{stop=true}},[plots]);
+const addPlot=({scan,...data})=>{const plot={id:Date.now().toString(),...data,cover:scan.image,createdAt:new Date().toISOString(),scans:[scan]};setPlots(v=>[plot,...v]);setOpenId(plot.id);setTab('home')};const saveScan=(id,scan)=>setPlots(v=>v.map(p=>p.id===id?{...p,cover:scan.image||p.cover,scans:[scan,...(p.scans||[])].slice(0,30)}:p));const deletePlot=id=>{setPlots(v=>v.filter(p=>p.id!==id));setOpenId(null)};
+return <div className="mobile-shell"><header className="topbar"><button className="brand" onClick={()=>{setOpenId(null);setTab('home')}}><span><Icon name="leaf"/></span><strong>Sprout</strong></button><div className="top-actions"><button aria-label="Поиск"><Icon name="search"/></button><button aria-label="Уведомления" className="notification"><Icon name="bell"/><i/></button><span className="avatar">ДД</span></div></header>
+<main className="main-content">{openPlot?<PlantPage plot={openPlot} onBack={()=>setOpenId(null)} onDelete={()=>deletePlot(openPlot.id)} onSaveScan={s=>saveScan(openPlot.id,s)} />:tab==='home'?<Home plots={plots} onOpen={setOpenId} onAdd={addPlot} search={search} setSearch={setSearch}/>:tab==='camera'?<CameraStudio count={plots.length} onAdd={addPlot}/>:tab==='today'?<Today plots={plots} onOpen={setOpenId}/>:<Library plots={plots} onOpen={setOpenId}/>}</main>
+<nav className="bottom-nav"><button className={tab==='home'&&!openPlot?'active':''} onClick={()=>{setTab('home');setOpenId(null)}}><Icon name="home"/><span>Главная</span></button><button className={tab==='today'?'active':''} onClick={()=>{setTab('today');setOpenId(null)}}><Icon name="calendar"/><span>Сегодня</span></button><button className="nav-camera" onClick={()=>{setTab('camera');setOpenId(null)}}><span><Icon name="camera" size={25}/></span></button><button className={tab==='library'?'active':''} onClick={()=>{setTab('library');setOpenId(null)}}><Icon name="leaf"/><span>Растения</span></button><button className={tab==='search'?'active':''} onClick={()=>{setTab('search');setOpenId(null)}}><Icon name="search"/><span>Поиск</span></button></nav></div>
 }
 
-function App() {
-  const [plots, setPlots] = React.useState(loadPlots);
-  const [tab, setTab] = React.useState('plots');
-  const [openId, setOpenId] = React.useState(null);
-  const [freshId, setFreshId] = React.useState(null);
-  const [monitorId, setMonitorId] = React.useState(null);
-  const [monitorStatus, setMonitorStatus] = React.useState('off');
-  const [monitorInterval, setMonitorInterval] = React.useState(15);
-  const [lastMonitorAt, setLastMonitorAt] = React.useState(null);
-  const monitorVideo = React.useRef(null);
+function infections(plots){return plots.flatMap(p=>(p.scans||[]).filter(s=>s.status==='diseased').map(s=>({...s,plot:p}))).sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp))}
+function Home({plots,onOpen,onAdd,search,setSearch}){const alerts=infections(plots);const healthy=plots.filter(p=>p.scans?.[0]?.status==='healthy').length;const filtered=plots.filter(p=>p.name.toLowerCase().includes(search.toLowerCase()));return <><section className="hero"><div><p className="date">МОЙ САД <span>• {new Date().toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})}</span></p><h1>Доброе утро</h1><p className="hero-sub">{alerts.length?`${alerts.length} растению нужен осмотр`:'Все растения в порядке'}</p></div><div className="weather"><Icon name="sun"/><div><strong>24°</strong><span>Солнечно</span></div></div></section>
+<section className="quick-row"><div><b>{plots.length}</b><span>растений</span></div><div><b>{healthy}</b><span>здоровы</span></div><div className={alerts.length?'warn':''}><b>{alerts.length}</b><span>требуют внимания</span></div></section>
+<div className="search-box"><Icon name="search"/><input placeholder="Поиск по растениям" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+<section className="content-section"><div className="section-title"><div><p>МОИ РАСТЕНИЯ</p><h2>{plots.length?`${plots.length} в саду`:'Начните свой сад'}</h2></div><button onClick={()=>document.querySelector('.nav-camera')?.click()}><Icon name="plus"/>Добавить</button></div>{plots.length===0?<div className="empty-card"><div className="empty-illustration"><Icon name="leaf" size={42}/></div><h3>Создайте свою коллекцию</h3><p>Сфотографируйте растение — ИИ определит его состояние.</p></div>:<div className="plant-grid">{filtered.map(p=>{const s=p.scans?.[0];return <button className="plant-card" key={p.id} onClick={()=>onOpen(p.id)}><div className="plant-photo">{p.cover?<img src={p.cover} alt=""/>:<span><Icon name="leaf" size={38}/></span>}<i className={`health-dot ${s?.status||'none'}`}/></div><div className="plant-info"><strong>{p.name}</strong><span>{s?.plant||p.place||'Не определено'}</span><div className="health-line"><b>{s?.status==='diseased'?'Требует внимания':s?.status==='healthy'?'Здорово':'Нужно осмотреть'}</b><span>{s?.timestamp?new Date(s.timestamp).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'—'}</span></div></div></button>})}</div>}</section>
+{alerts.length>0&&<section className="content-section"><div className="section-title"><div><p>СОСТОЯНИЕ</p><h2>Нужны действия</h2></div></div><div className="alert-list">{alerts.slice(0,4).map(a=><button key={a.id} onClick={()=>onOpen(a.plot.id)}><span>{a.image?<img src={a.image} alt=""/>:<i/>}</span><div><strong>{a.plot.name}</strong><p>{a.disease||'Обнаружена проблема'}</p></div><Icon name="arrow"/></button>)}</div></section>}</>}
 
-  React.useEffect(() => savePlots(plots), [plots]);
-  React.useEffect(() => { if (monitorId && !plots.some((plot) => plot.id === monitorId)) setMonitorId(null); }, [plots, monitorId]);
+function CameraStudio({count,onAdd}){const video=React.useRef(null),stream=React.useRef(null);const [live,setLive]=React.useState(false),[error,setError]=React.useState(''),[busy,setBusy]=React.useState(false),[name,setName]=React.useState(''),[place,setPlace]=React.useState('Грядка');React.useEffect(()=>{let stop=false;(async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Браузер не поддерживает камеру');const s=await startCamera(video.current);if(stop)s.getTracks().forEach(t=>t.stop());else{stream.current=s;setLive(true)}}catch(e){setError(e.message||'Разрешите доступ к камере')}}})();return()=>{stop=true;stream.current?.getTracks().forEach(t=>t.stop())}},[]);const shoot=async()=>{if(!video.current?.videoWidth)return;setBusy(true);try{const scan={id:Date.now().toString(),timestamp:new Date().toISOString(),...(await analyzeFrame(canvasFromVideo(video.current)))};onAdd({name:name.trim()||`Растение ${count+1}`,place,scan})}finally{setBusy(false)}};return <section className="camera-page"><div className="section-title"><div><p>НОВЫЙ ОСМОТР</p><h1>Добавьте растение</h1></div></div><div className="camera-frame"><video ref={video} autoPlay muted playsInline/><div className="camera-grid"/><div className="focus-frame"><i/><i/><i/><i/></div>{!live&&<div className="camera-error">{error||'Подключение камеры…'}</div>}<span className={live?'live active':'live'}><i/>LIVE</span></div><label className="field"><span>Название</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Например: Монстера"/></label><label className="field"><span>Место</span><select value={place} onChange={e=>setPlace(e.target.value)}>{PLACES.map(p=><option key={p}>{p}</option>)}</select></label><button className="shoot-button" disabled={!live||busy} onClick={shoot}><span><Icon name="camera" size={24}/></span>{busy?'Анализируем…':'Сделать снимок'}</button></section>}
 
-  const saveScan = React.useCallback((plotId, scan) => {
-    setPlots((prev) => prev.map((plot) => plot.id === plotId ? { ...plot, cover: scan.image || plot.cover, scans: [scan, ...(plot.scans || [])].slice(0, 100) } : plot));
-  }, []);
+function Today({plots,onOpen}){const tasks=[['Полить растения','3 растения'],['Проверить влажность','Сегодня'],['Внести удобрения','2 растения']];return <section className="today-page"><p className="page-kicker">ЕЖЕДНЕВНО</p><h1>Сегодня</h1><div className="date-strip">{['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((d,i)=><button className={i===2?'active':''} key={d}><span>{d}</span><b>{26+i}</b></button>)}</div><div className="task-list"><div className="task-head"><h2>Задачи</h2><span>{tasks.length} записи</span></div>{tasks.map((t,i)=><button key={t[0]}><i className="task-check">{i===0&&<Icon name="check" size={14}/>}</i><div><strong>{t[0]}</strong><span>{t[1]}</span></div><Icon name="arrow"/></button>)}</div>{plots.length>0&&<div className="mini-plants">{plots.slice(0,6).map(p=><button key={p.id} onClick={()=>onOpen(p.id)}>{p.cover?<img src={p.cover} alt=""/>:<Icon name="leaf"/>}<span>{p.name}</span></button>)}</div>}</section>}
+function Library({plots,onOpen}){return <section className="library-page"><p className="page-kicker">КОЛЛЕКЦИЯ</p><h1>Мои растения</h1><div className="category-row"><button className="active">Все</button><button>Комнатные</button><button>Балкон</button></div>{plots.length===0?<div className="empty-card"><h3>Коллекция пуста</h3><p>Добавьте первое растение через камеру.</p></div>:<div className="library-grid">{plots.map(p=>{const s=p.scans?.[0];return <button key={p.id} onClick={()=>onOpen(p.id)}>{p.cover?<img src={p.cover} alt=""/>:<span><Icon name="leaf" size={32}/></span>}<div><strong>{p.name}</strong><p>{s?.plant||'Растение'}</p></div></button>})}</div>}</section>}
 
-  React.useEffect(() => {
-    if (!monitorId) { setMonitorStatus('off'); return undefined; }
-    let stopped = false;
-    let stream;
-    let timeout;
-    let wakeLock;
-    const plot = plots.find((item) => item.id === monitorId);
-    if (!plot) return undefined;
-    const stopTracks = () => stream?.getTracks().forEach((track) => track.stop());
-    const runScan = async () => {
-      if (stopped) return;
-      try {
-        if (!monitorVideo.current?.videoWidth) throw new Error('Видеопоток камеры пока недоступен');
-        const analysis = await analyzeFrame(canvasFromVideo(monitorVideo.current));
-        if (stopped) return;
-        const scan = { id: `${Date.now()}`, timestamp: new Date().toISOString(), ...analysis };
-        saveScan(plot.id, scan);
-        setLastMonitorAt(scan.timestamp);
-        if (scan.status === 'diseased' && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(`Обнаружена проблема: ${plot.name}`, { body: `${scan.plant || 'Растение'} · ${scan.disease || 'Нужен осмотр'}` });
-        }
-      } catch (error) {
-        if (!stopped) setMonitorStatus(`error:${error.message || 'Ошибка анализа'}`);
-      }
-      if (!stopped) timeout = window.setTimeout(runScan, monitorInterval * 60 * 1000);
-    };
-    (async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Нужен браузер с доступом к камере');
-        stream = await startPcCamera(monitorVideo.current);
-        if (stopped) { stopTracks(); return; }
-        setMonitorStatus('active');
-        if ('wakeLock' in navigator) {
-          try { wakeLock = await navigator.wakeLock.request('screen'); } catch { /* Wake Lock may be denied by the browser. */ }
-        }
-        if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
-        runScan();
-      } catch (error) { if (!stopped) setMonitorStatus(`error:${error.message || 'Не удалось включить камеру'}`); }
-    })();
-    return () => { stopped = true; window.clearTimeout(timeout); stopTracks(); wakeLock?.release?.(); };
-  }, [monitorId, monitorInterval, saveScan]);
+function PlantPage({plot,onBack,onDelete,onSaveScan}){const video=React.useRef(null),stream=React.useRef(null),file=React.useRef(null);const [live,setLive]=React.useState(false),[phase,setPhase]=React.useState('idle'),[result,setResult]=React.useState(plot.scans?.[0]||null),[error,setError]=React.useState('');React.useEffect(()=>{let stop=false;(async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Используйте загрузку фото');const s=await startCamera(video.current);if(stop)s.getTracks().forEach(t=>t.stop());else{stream.current=s;setLive(true)}}catch(e){setError(e.message)}}})();return()=>{stop=true;stream.current?.getTracks().forEach(t=>t.stop())}},[]);const reveal=async canvas=>{setPhase('scanning');const scan={id:Date.now().toString(),timestamp:new Date().toISOString(),...(await analyzeFrame(canvas))};await wait(900);setResult(scan);setPhase('result');onSaveScan(scan)};const loadFile=e=>{const f=e.target.files?.[0];if(!f)return;const url=URL.createObjectURL(f),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);reveal(canvasFromImage(img))};img.src=url};const last=result;return <div className="plant-page"><button className="back" onClick={onBack}><Icon name="arrow"/>Назад</button><div className="plant-hero">{phase==='result'&&last?.image?<img src={last.image} alt=""/>:<video ref={video} autoPlay muted playsInline/>}{!live&&phase!=='result'&&<div className="camera-error">{error||'Подключение камеры…'}</div>}<span className={`plant-health ${last?.status||'none'}`}>{last?.status==='healthy'?'Здорово':last?.status==='diseased'?'Нужен осмотр':'Не определено'}</span></div><div className="plant-title"><div><p>{plot.place}</p><h1>{plot.name}</h1></div><button onClick={onDelete} aria-label="Удалить"><Icon name="trash"/></button></div>{phase==='scanning'&&<div className="scanning"><span/><p>ИИ анализирует растение…</p></div>}<div className="care-cards"><div><span><Icon name="droplet"/></span><p>Полив</p><strong>Через 2 дня</strong></div><div><span><Icon name="sun"/></span><p>Свет</p><strong>Яркий</strong></div><div><span><Icon name="leaf"/></span><p>Удобрение</p><strong>Через 7 дней</strong></div></div>{last&&<section className="diagnosis"><div className="section-title"><div><p>ПОСЛЕДНИЙ ОСМОТР</p><h2>{last.status==='diseased'?last.disease||'Обнаружена проблема':last.status==='healthy'?'Растение здорово':'Повторите снимок'}</h2></div><b>{Math.round((last.confidence||0)*100)}%</b></div><div className="colormap" style={{gridTemplateColumns:`repeat(${GRID.cols},1fr)`}}>{last.cells?.map((t,i)=><i key={i} style={{background:TONES[t]||TONES['.']}}/> )}</div><ol>{(last.narrative||['Состояние определяется по кадру']).map(x=><li key={x}>{x}</li>)}</ol><div className="recommendation"><strong>Что делать</strong><p>{last.recommendation||'Следите за состоянием листьев и снимайте растение при изменениях.'}</p></div></section>}<div className="plant-actions"><button disabled={!live} onClick={()=>reveal(canvasFromVideo(video.current))}><Icon name="camera"/>Снять</button><button onClick={()=>file.current?.click()}><Icon name="plus"/>Фото</button><input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={loadFile}/></div></div>}
 
-  React.useEffect(() => {
-    const pending = plots.some((plot) => (plot.scans || []).some((scan) => scan.image && !scan.plant && !scan.plantChecked));
-    if (!pending) return undefined;
-    let stop = false;
-    (async () => {
-      const updated = await Promise.all(plots.map(async (plot) => ({ ...plot, scans: await Promise.all((plot.scans || []).map((scan) => new Promise((resolve) => {
-        if (scan.plant || scan.plantChecked || !scan.image) { resolve(scan); return; }
-        const img = new Image(); img.onload = () => resolve({ ...scan, ...identifyImage(img), plantChecked: true }); img.onerror = () => resolve({ ...scan, plantChecked: true }); img.src = scan.image;
-      }))) })));
-      if (!stop) setPlots(updated);
-    })();
-    return () => { stop = true; };
-  }, [plots]);
-
-  const openPlot = plots.find((plot) => plot.id === openId) || null;
-  const addPlot = ({ scan, ...data }) => {
-    const plot = { id: Date.now().toString(), ...data, cover: scan.image, createdAt: new Date().toISOString(), scans: [scan] };
-    setPlots((prev) => [plot, ...prev]); setFreshId(plot.id); setOpenId(null); setTab('plots');
-  };
-  const deletePlot = (id) => { if (monitorId === id) setMonitorId(null); setPlots((prev) => prev.filter((plot) => plot.id !== id)); setOpenId(null); };
-
-  return <div className="app-shell">
-    <video ref={monitorVideo} className="monitor-video" autoPlay muted playsInline aria-hidden="true" />
-    <aside className="sidebar">
-      <button className="logo" onClick={() => { setTab('plots'); setOpenId(null); }} aria-label="На главную"><span><Icon name="leaf" size={21} /></span><strong>AgriLens</strong></button>
-      <nav>
-        <button className={tab === 'plots' && !openPlot ? 'active' : ''} onClick={() => { setTab('plots'); setOpenId(null); }}><Icon name="grid" /><span>Участки</span></button>
-        <button className={tab === 'reports' && !openPlot ? 'active' : ''} onClick={() => { setTab('reports'); setOpenId(null); }}><Icon name="report" /><span>Учёт</span></button>
-      </nav>
-      <div className="sidebar-bottom"><div className="region-mark">ЧР</div><div><b>Чеченская Республика</b><span>Мониторинг посевов</span></div></div>
-    </aside>
-    <main className="main-content">
-      {openPlot ? <PlotScanner plot={openPlot} onBack={() => setOpenId(null)} onDelete={() => deletePlot(openPlot.id)} onSaveScan={(scan) => saveScan(openPlot.id, scan)} /> : tab === 'plots' ?
-        <PlotList plots={plots} freshId={freshId} onAdd={addPlot} onOpen={setOpenId} monitorId={monitorId} setMonitorId={setMonitorId} monitorStatus={monitorStatus} monitorInterval={monitorInterval} setMonitorInterval={setMonitorInterval} lastMonitorAt={lastMonitorAt} /> : <Reports plots={plots} onOpen={setOpenId} />}
-    </main>
-  </div>;
-}
-
-function infectionsOf(plots) { return plots.flatMap((plot) => (plot.scans || []).filter((scan) => scan.status === 'diseased').map((scan) => ({ ...scan, plot }))).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)); }
-function PlotList({ plots, freshId, onAdd, onOpen, monitorId, setMonitorId, monitorStatus, monitorInterval, setMonitorInterval, lastMonitorAt }) {
-  const alerts = infectionsOf(plots);
-  const monitorPlot = plots.find((plot) => plot.id === monitorId);
-  const statusError = monitorStatus.startsWith('error:') ? monitorStatus.slice(6) : '';
-  return <div className="dashboard">
-    <header className="page-header"><div><p className="eyebrow">Панель управления</p><h1>Участки</h1><p className="page-intro">Наблюдайте за здоровьем растений и замечайте изменения вовремя.</p></div><div className="header-metrics"><div><b>{plots.length}</b><span>участков</span></div><div className={alerts.length ? 'has-alert' : ''}><b>{alerts.length}</b><span>сигналов</span></div></div></header>
-    <section className={`monitor-banner ${monitorId ? 'monitoring' : ''}`}>
-      <div className="monitor-symbol"><Icon name={monitorId ? 'scan' : 'camera'} size={22} /></div>
-      <div className="monitor-copy"><span className="monitor-kicker">{monitorId ? (monitorStatus === 'active' ? 'МОНИТОРИНГ АКТИВЕН' : statusError ? 'НУЖНО ПРОВЕРИТЬ' : 'ПОДКЛЮЧАЕМ КАМЕРУ') : 'НЕПРЕРЫВНЫЙ КОНТРОЛЬ'}</span><h2>{monitorId ? `Наблюдение: ${monitorPlot?.name || 'участок'}` : 'Следите за растениями автоматически'}</h2><p>{statusError || (monitorId ? `Кадр анализируется каждые ${monitorInterval} минут. Последняя проверка: ${lastMonitorAt ? new Date(lastMonitorAt).toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' }) : 'выполняется'}.` : 'Выберите участок — камера будет делать снимки и анализировать их по расписанию.')}</p></div>
-      <div className="monitor-controls">{monitorId ? <><span className={`connection-state ${monitorStatus === 'active' ? 'online' : statusError ? 'offline' : ''}`}><i />{monitorStatus === 'active' ? 'Камера подключена' : statusError ? 'Нет подключения' : 'Подключение…'}</span><button className="monitor-stop" onClick={() => setMonitorId(null)}>Остановить</button></> : <><select aria-label="Участок для мониторинга" value="" onChange={(e) => { if (e.target.value) setMonitorId(e.target.value); }} disabled={!plots.length}><option value="">{plots.length ? 'Выберите участок' : 'Сначала добавьте участок'}</option>{plots.map((plot) => <option key={plot.id} value={plot.id}>{plot.name}</option>)}</select><select aria-label="Интервал анализа" value={monitorInterval} onChange={(e) => setMonitorInterval(Number(e.target.value))}>{INTERVAL_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>Каждые {minutes} мин</option>)}</select></>}</div>
-      <p className="monitor-disclaimer">Для непрерывной работы оставьте страницу открытой и устройство подключённым к питанию. Браузер может приостанавливать камеру в фоне или во сне; для настоящего 24/7 нужен отдельный сетевой камерный поток и постоянно работающий сервер.</p>
-    </section>
-    <div className="dashboard-grid"><CameraAdd count={plots.length} onAdd={onAdd} /><section className="plots-section"><div className="section-head"><div><p className="eyebrow">Все объекты</p><h2>Мои участки</h2></div><span className="updated-label">{plots.length} объектов</span></div>
-      {plots.length === 0 ? <div className="empty-state"><span><Icon name="camera" size={28} /></span><h3>Добавьте первый участок</h3><p>Наведите камеру на посадки и сделайте снимок для анализа.</p></div> : <div className="plot-grid">{plots.map((plot) => { const last = plot.scans?.[0]; return <button key={plot.id} className={`plot-card ${freshId === plot.id ? 'fresh' : ''}`} onClick={() => onOpen(plot.id)}><div className="plot-photo">{plot.cover ? <img src={plot.cover} alt="" /> : <div className="photo-placeholder"><Icon name="leaf" size={26} /></div>}{last?.boxes?.map((box, index) => <i key={`${box.x}-${box.y}-${index}`} className="lesion-box" style={{ left:`${box.x}%`, top:`${box.y}%`, width:`${box.w}%`, height:`${box.h}%` }} />)}<span className={`status-pill ${last?.status || 'none'}`}>{last?.status === 'healthy' ? 'Здорово' : last?.status === 'diseased' ? 'Внимание' : last?.status === 'unknown' ? 'Повторить' : 'Нет снимка'}</span></div><div className="plot-card-body"><strong>{plot.name}</strong><p><Icon name="pin" size={14} />{plot.place}</p><div className="plot-footer"><span>{last?.plant || 'Культура не определена'}</span>{last?.timestamp && <time>{new Date(last.timestamp).toLocaleDateString('ru-RU', { day:'numeric', month:'short' })}</time>}</div></div></button>; })}</div>}
-      {alerts.length > 0 && <div className="alerts-card"><div className="section-head compact"><div><p className="eyebrow">Последние события</p><h2>Требуют внимания</h2></div></div>{alerts.slice(0,3).map((alert) => <button key={alert.id} className="alert-row" onClick={() => onOpen(alert.plot.id)}>{alert.image ? <img src={alert.image} alt="" /> : <span className="alert-photo" />}<div><strong>{alert.plot.name}</strong><p>{alert.plant || 'Растение'} · {alert.disease}</p></div><time>{new Date(alert.timestamp).toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' })}</time></button>)}</div>}
-    </section></div>
-  </div>;
-}
-
-function CameraAdd({ count, onAdd }) {
-  const videoRef = React.useRef(null); const streamRef = React.useRef(null);
-  const [live, setLive] = React.useState(false); const [camError, setCamError] = React.useState(''); const [busy, setBusy] = React.useState(false); const [form, setForm] = React.useState({ name:'', place:'Грядка' });
-  React.useEffect(() => { let stopped = false; (async () => { if (!navigator.mediaDevices?.getUserMedia) { setCamError('Браузер не открыл камеру'); return; } try { const stream = await startPcCamera(videoRef.current); if (stopped) { stream.getTracks().forEach((track) => track.stop()); return; } streamRef.current = stream; setLive(true); } catch { setCamError('Разрешите доступ к камере'); } })(); return () => { stopped = true; streamRef.current?.getTracks().forEach((track) => track.stop()); }; }, []);
-  const shoot = async () => { const video = videoRef.current; if (!video?.videoWidth) return; setBusy(true); try { const scan = { id:Date.now().toString(), timestamp:new Date().toISOString(), ...(await analyzeFrame(canvasFromVideo(video))) }; onAdd({ name:form.name.trim() || `Участок ${count + 1}`, culture:'all', place:form.place, area:'', scan }); setForm((prev) => ({ ...prev, name:'' })); } finally { setBusy(false); } };
-  return <aside className="camera-card"><div className="camera-head"><div><p className="eyebrow">Быстрое добавление</p><h2>Новый осмотр</h2></div><span className="camera-icon"><Icon name="camera" /></span></div><div className={`viewfinder ${live ? 'is-live' : ''}`}><video ref={videoRef} autoPlay muted playsInline />{live && <span className="live-tag"><i /> Камера активна</span>}{!live && <div className="viewfinder-fallback">{camError || 'Подключение камеры…'}</div>}{busy && <div className="scan-line" />}</div><label className="field"><span>Название участка</span><input placeholder="Например: Северная грядка" value={form.name} onChange={(e) => setForm({ ...form, name:e.target.value })} /></label><label className="field"><span>Тип участка</span><select value={form.place} onChange={(e) => setForm({ ...form, place:e.target.value })}>{PLACES.map((place) => <option key={place}>{place}</option>)}</select></label><button className="primary-button" onClick={shoot} disabled={!live || busy}><Icon name="scan" /><span>{busy ? 'Анализируем…' : 'Сделать снимок'}</span></button></aside>;
-}
-
-function PlotScanner({ plot, onBack, onDelete, onSaveScan }) {
-  const videoRef = React.useRef(null); const streamRef = React.useRef(null); const fileRef = React.useRef(null);
-  const [live, setLive] = React.useState(false); const [camError, setCamError] = React.useState(''); const [phase, setPhase] = React.useState('idle'); const [step, setStep] = React.useState(0); const [result, setResult] = React.useState(null);
-  React.useEffect(() => { let stopped = false; (async () => { if (!navigator.mediaDevices?.getUserMedia) { setCamError('Загрузите фото с устройства'); return; } try { const stream = await startPcCamera(videoRef.current); if (stopped) { stream.getTracks().forEach((track) => track.stop()); return; } streamRef.current = stream; setLive(true); } catch { setCamError('Камера недоступна. Можно загрузить фото'); } })(); return () => { stopped = true; streamRef.current?.getTracks().forEach((track) => track.stop()); }; }, []);
-  const reveal = async (canvas) => { setPhase('scanning'); setResult(null); setStep(0); const scan = { id:Date.now().toString(), timestamp:new Date().toISOString(), ...(await analyzeFrame(canvas)) }; for (let index=1; index<=4; index+=1) { await wait(380); setStep(index); } setResult(scan); setPhase('result'); onSaveScan(scan); };
-  const onFile = (event) => { const file=event.target.files?.[0]; event.target.value=''; if (!file) return; const url=URL.createObjectURL(file); const img=new Image(); img.onload=()=>{ URL.revokeObjectURL(url); reveal(canvasFromImage(img)); }; img.src=url; };
-  return <div className="scanner-page"><header className="scanner-header"><button className="back-button" onClick={onBack}><Icon name="arrow" />Назад к участкам</button><div><p className="eyebrow">Осмотр участка</p><h1>{plot.name}</h1></div></header><div className="scanner-layout"><section className="scanner-camera"><div className="viewfinder scanner-viewfinder">{phase !== 'result' && <video ref={videoRef} autoPlay muted playsInline />}{phase === 'result' && result?.image && <><img src={result.image} alt="Кадр осмотра" />{result.boxes?.map((box,index)=><div key={`${box.x}-${box.y}-${index}`} className="lesion-box" style={{left:`${box.x}%`,top:`${box.y}%`,width:`${box.w}%`,height:`${box.h}%`}} />)}</>}{!live && phase !== 'result' && <div className="viewfinder-fallback">{camError || 'Подключение камеры…'}</div>}{phase==='scanning' && <div className="scan-line" />}</div>{phase==='scanning' ? <ol className="pipeline">{['Кадр получен','Выделение растений','Поиск дефектов','Формирование заключения'].map((label,index)=><li key={label} className={index<=step?'done':''}><i>{index+1}</i><span>{label}</span></li>)}</ol> : <div className="camera-actions"><button className="primary-button" onClick={()=>live && reveal(canvasFromVideo(videoRef.current))} disabled={!live}><Icon name="camera" />{phase==='result'?'Новый снимок':'Анализировать кадр'}</button><button className="secondary-button" onClick={()=>fileRef.current?.click()}><Icon name="plus" />Загрузить фото</button><input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={onFile}/><div className="demo-actions"><button onClick={()=>reveal(renderSample('sick'))}>Демо: больной лист</button><button onClick={()=>reveal(renderSample('healthy'))}>Демо: здоровый лист</button></div></div>}</section>{phase==='result' && result ? <Diagnosis result={result}/> : <aside className="scanner-placeholder"><Icon name="scan" size={34}/><h2>Готов к осмотру</h2><p>Сделайте снимок листа крупным планом при хорошем освещении.</p></aside>}</div><button className="text-danger" onClick={onDelete}><Icon name="trash"/>Удалить участок</button></div>;
-}
-function Diagnosis({ result }) {
-  const title=result.status==='healthy'?'Растение здорово':result.status==='unknown'?'Лист не распознан':result.disease;
-  return <aside className="diagnosis-card"><div className="diagnosis-status"><span className={`status-dot ${result.status}`}/><div><p>Результат анализа</p><h2>{title}</h2></div></div>{result.status==='diseased'&&<div className="attention-banner">Обнаружено заболевание</div>}<div className="stat-grid"><div><span>Уверенность</span><b>{Math.round(result.confidence*100)}%</b></div><div><span>Тяжесть</span><b>{result.severity?SEVERITY[result.severity]:'—'}</b></div><div><span>Очаги</span><b>{result.summary?.lesions??0}</b></div></div><div className="map-block"><div className="map-head"><span>Карта состояния листа</span><span>{result.plant||'Культура не определена'}</span></div><div className="colormap" style={{gridTemplateColumns:`repeat(${GRID.cols}, 1fr)`}}>{result.cells.map((tone,index)=><i key={index} style={{background:TONE_COLOR[tone]||TONE_COLOR['.']}/>)}</div><div className="legend"><span><i style={{background:TONE_COLOR.g}}/>Здоровая ткань</span><span><i style={{background:TONE_COLOR.y}}/>Желтизна</span><span><i style={{background:TONE_COLOR.b}}/>Некроз</span><span><i style={{background:TONE_COLOR.w}}/>Налёт</span></div></div><ol className="narrative">{result.narrative.map((line)=><li key={line}>{line}</li>)}</ol><div className="recommendation"><p>Рекомендация</p><strong>{result.recommendation}</strong></div></aside>;
-}
-function Reports({ plots, onOpen }) {
-  const rows=plots.flatMap((plot)=>(plot.scans||[]).map((scan)=>({...scan,plot}))).sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
-  return <div className="reports-page"><header className="page-header"><div><p className="eyebrow">История осмотров</p><h1>Учёт</h1></div><div className="header-metrics"><div><b>{rows.length}</b><span>снимков</span></div></div></header>{rows.length===0?<div className="empty-state report-empty"><span><Icon name="report" size={28}/></span><h3>Осмотров пока нет</h3><p>Добавьте участок и сделайте первый снимок.</p></div>:<div className="report-table"><div className="report-row report-head"><span>Участок</span><span>Растение</span><span>Результат</span><span>Дата</span></div>{rows.map((scan)=><button key={scan.id} className="report-row" onClick={()=>onOpen(scan.plot.id)}><strong><span className="table-dot"/>{scan.plot.name}</strong><span>{scan.plant||'—'}</span><span className={`table-status ${scan.status}`}>{scan.status==='healthy'?'Здорово':scan.status==='diseased'?(scan.disease||'Болезнь'):'Повторить'}</span><time>{new Date(scan.timestamp).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</time></button>)}</div>}</div>;
-}
 export default App;
