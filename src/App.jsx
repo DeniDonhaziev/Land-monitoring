@@ -206,6 +206,7 @@ function App() {
   const [plots, setPlots] = React.useState(loadPlots);
   const [tab, setTab] = React.useState("home");
   const [openId, setOpenId] = React.useState(null);
+  const previousTab = React.useRef("home");
   const [search, setSearch] = React.useState("");
   React.useEffect(() => savePlots(plots), [plots]);
   const openPlot = plots.find((p) => p.id === openId) || null;
@@ -273,6 +274,7 @@ function App() {
     setOpenId(null);
   };
   const navigate = (page) => {
+    if (page === "camera" && tab !== "camera") previousTab.current = tab;
     setTab(page);
     setOpenId(null);
     window.scrollTo(0, 0);
@@ -280,7 +282,9 @@ function App() {
   const navigation = [
     ["home", "home", "Обзор"],
     ["library", "leaf", "Растения"],
+    ["camera", "scan", "Сканер"],
     ["today", "calendar", "Сегодня"],
+    ["search", "search", "Поиск"],
   ];
   const title = {
     home: "Обзор сада",
@@ -289,6 +293,17 @@ function App() {
     camera: "Новый осмотр",
     search: "Поиск",
   }[tab];
+  if (tab === "camera") {
+    return (
+      <main className="scan-screen">
+        <CameraStudio
+          count={plots.length}
+          onAdd={addPlot}
+          onClose={() => navigate(previousTab.current)}
+        />
+      </main>
+    );
+  }
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -304,7 +319,9 @@ function App() {
           {navigation.map(([page, icon, label]) => (
             <button
               key={page}
-              className={tab === page ? "active" : ""}
+              className={
+                page === "camera" ? "nav-scan" : tab === page ? "active" : ""
+              }
               aria-current={tab === page ? "page" : undefined}
               onClick={() => navigate(page)}
             >
@@ -312,13 +329,6 @@ function App() {
               <span>{label}</span>
             </button>
           ))}
-          <button
-            className={tab === "camera" ? "active" : ""}
-            onClick={() => navigate("camera")}
-          >
-            <Icon name="camera" />
-            <span>Осмотр</span>
-          </button>
         </nav>
         <div className="sidebar-note">
           <Icon name="leaf" size={17} /> Данные хранятся в браузере
@@ -326,7 +336,19 @@ function App() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <strong>{openPlot ? "Карточка растения" : title}</strong>
+          <strong className="top-title">
+            {openPlot ? "Карточка растения" : title}
+          </strong>
+          <button
+            className="brand mobile-brand"
+            onClick={() => navigate("home")}
+            aria-label="Sprout, главная"
+          >
+            <span>
+              <Icon name="leaf" size={20} />
+            </span>
+            <strong>Sprout</strong>
+          </button>
           <div className="top-actions">
             <button
               className="icon-button"
@@ -360,8 +382,6 @@ function App() {
               search={search}
               setSearch={setSearch}
             />
-          ) : tab === "camera" ? (
-            <CameraStudio count={plots.length} onAdd={addPlot} />
           ) : tab === "today" ? (
             <Today plots={plots} onOpen={setOpenId} />
           ) : (
@@ -407,6 +427,7 @@ function Home({ plots, onOpen, onCamera, search, setSearch }) {
           </button>
         </div>
       </section>
+      <h2 className="mobile-metrics-title">Состояние сада</h2>
       <section className="quick-row" aria-label="Состояние сада">
         {[
           ["leaf", "Всего растений", plots.length],
@@ -442,14 +463,14 @@ function Home({ plots, onOpen, onCamera, search, setSearch }) {
             />
           </label>
           {plots.length === 0 ? (
-            <div className="empty-card">
+            <div className="empty-card garden-empty">
               <div className="empty-illustration">
                 <Icon name="leaf" size={30} />
               </div>
-              <h3>Добавьте первое растение</h3>
-              <p>
-                Сделайте снимок или загрузите фото, чтобы начать наблюдение.
-              </p>
+              <div>
+                <h3>Добавьте первое растение</h3>
+                <p>Сделайте снимок или загрузите фото.</p>
+              </div>
             </div>
           ) : filtered.length === 0 ? (
             <div className="empty-card">
@@ -566,7 +587,7 @@ function useCamera(video, enabled) {
   return { live, error };
 }
 
-function CameraStudio({ count, onAdd }) {
+function CameraStudio({ count, onAdd, onClose }) {
   const video = React.useRef(null);
   const file = React.useRef(null);
   const [enabled, setEnabled] = React.useState(false);
@@ -592,32 +613,41 @@ function CameraStudio({ count, onAdd }) {
     }
   }
   return (
-    <section className="camera-page">
-      <h1>Добавьте растение</h1>
-      <div className="panel editor">
-        <div className="camera-frame">
-          <video ref={video} autoPlay muted playsInline />
-          {!live && (
-            <div className="camera-error">
-              <Icon name="camera" size={32} />
-              <span>
-                {error ||
-                  (enabled
-                    ? "Подключение камеры…"
-                    : "Снимите растение крупным планом")}
-              </span>
-              {!enabled && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => setEnabled(true)}
-                >
-                  Включить камеру
-                </button>
-              )}
-            </div>
-          )}
+    <section className="camera-page scanner">
+      <header className="scanner-header">
+        <h1>Сканер растений</h1>
+        <button
+          className="scanner-close"
+          onClick={onClose}
+          disabled={busy}
+          aria-label="Закрыть сканер"
+        >
+          ×
+        </button>
+      </header>
+      <div className={live ? "scanner-view scanner-live" : "scanner-view"}>
+        <video ref={video} autoPlay muted playsInline />
+        <div
+          className={busy ? "scan-guide analyzing" : "scan-guide"}
+          aria-hidden="true"
+        >
+          <i />
+          <i />
+          <i />
+          <i />
         </div>
+        <div className="scanner-caption" role="status">
+          {busy
+            ? "Анализируем фото…"
+            : error ||
+              (live
+                ? "Поместите листья в рамку"
+                : enabled
+                  ? "Подключаем камеру…"
+                  : "Включите камеру или выберите снимок")}
+        </div>
+      </div>
+      <div className="scanner-controls">
         <div className="fields">
           <label className="field">
             <span>Название</span>
@@ -638,14 +668,18 @@ function CameraStudio({ count, onAdd }) {
         </div>
         <div className="plant-actions">
           <button
-            className="primary"
-            disabled={!live || busy}
-            onClick={() => submit(() => canvasFromVideo(video.current))}
+            className="primary scanner-shutter"
+            disabled={busy || (enabled && !live)}
+            onClick={() =>
+              live
+                ? submit(() => canvasFromVideo(video.current))
+                : setEnabled(true)
+            }
           >
-            <Icon name="camera" /> Сделать снимок
+            <Icon name="camera" /> {live ? "Сделать снимок" : "Включить камеру"}
           </button>
           <button
-            className="secondary"
+            className="secondary scanner-upload"
             disabled={busy}
             onClick={() => file.current.click()}
           >
@@ -663,7 +697,6 @@ function CameraStudio({ count, onAdd }) {
             }}
           />
         </div>
-        {busy && <p role="status">Анализируем фото…</p>}
         {message && <p role="alert">{message}</p>}
       </div>
     </section>
